@@ -1,0 +1,49 @@
+# Build outputs and bundled dependencies
+/.work/
+/video-runtime/
+/成品*/
+!/成品/
+/成品/*
+!/成品/实战复盘预览.png
+*.exe
+*.dll
+*.pdb
+*.zip
+*.frames
+
+# Per-user state and local credentials
+报轴设置.json*
+实战记录.json*
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.bak
+*.tmp
+*.log
+
+# Local recordings and imported source material
+/视频/
+*.mp4
+*.mkv
+*.m4s
+*.avi
+*.flv
+*.mov
+*.webm
+/视频中对应的轴.docx
+
+# Development tools and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
