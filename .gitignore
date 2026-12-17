@@ -2,9 +2,7 @@
 /.work/
 /video-runtime/
 /成品*/
-!/成品/
-/成品/*
-!/成品/实战复盘预览.png
+/开源版/
 *.exe
 *.dll
 *.pdb
