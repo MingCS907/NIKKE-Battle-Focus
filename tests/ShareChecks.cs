@@ -18,7 +18,7 @@ static class ShareChecks {
     }
     public static void Run(){
         var json=new JavaScriptSerializer();
-        var all=new[]{Plan.Sample(),PlanFile.Read("喷子队自动爆裂示例.json"),
+        var all=new[]{Plan.Sample(),PlanFile.Read("视频轴表/喷子队自动爆裂示例.json"),
             PlanFile.Read("视频轴表/女王个突水莲刀99e展示.json"),new Rotation{Source="丽塔",First=177,Wait=12}.MakePlan(new[]{177,161,142})};
         var boss=new Plan{Name="A-B-C 🎮"};
         boss.Boss.Add(new Cue{At=0,Note=new string('长',310)+"\n中文 🚀"});

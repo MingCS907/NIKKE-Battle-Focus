@@ -33,6 +33,7 @@
 *.mov
 *.webm
 /视频中对应的轴.docx
+/本地资料/
 
 # Development tools and caches
 .venv/

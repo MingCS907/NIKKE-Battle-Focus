@@ -150,7 +150,7 @@ class Checks {
         Console.WriteLine("PASS team keys, multiple stages and save/load");
     }
     static void TestMacro(){
-        var example=PlanFile.Read("喷子队自动爆裂示例.json");
+        var example=PlanFile.Read("视频轴表/喷子队自动爆裂示例.json");
         Assert(example.Burst.Count==15&&example.Burst[0].At==177&&example.Burst.All(x=>x.Keys==(x.III=="德雷克"?"QQW":"QQQ")),"import example");
         var gate=new BattleClock();
         gate.ObserveAt(95,0);gate.ObserveAt(95,35);
@@ -296,7 +296,7 @@ class Checks {
         Assert(c.ObserveAt(178,1900)==false&&!c.Restarted,"interrupted evidence");
         c.ObserveAt(178,2050);c.ObserveAt(178,2200);
         Assert(c.ObserveAt(177,2400)&&c.Restarted,"retry if intro was missed");
-        Plan p=PlanFile.Read("喷子队自动爆裂示例.json");
+        Plan p=PlanFile.Read("视频轴表/喷子队自动爆裂示例.json");
         p.Lineup=new Team{Names=new[]{"托比","格拉维","水桃","德雷克","票索"},Stages=new[]{1,2,4,4,1}};
         p.Boss.Add(new Cue{At=40,Note="保留本队策略"});
         var log=new FightLog(p,179,true,false);
@@ -476,7 +476,7 @@ class Checks {
     }
     static void TestMainEditor(){
         var cfg=new Settings();
-        var p=PlanFile.Read("喷子队自动爆裂示例.json");
+        var p=PlanFile.Read("视频轴表/喷子队自动爆裂示例.json");
         p.Lineup=new Team{Names=new[]{"托比","格拉维","水桃","德雷克","票索"},Stages=new[]{1,2,4,4,1}};
         cfg.Plans.Add(p);
         var uiPack=Path.Combine(VoicePackLibrary.Root,"测试包");
