@@ -12,6 +12,7 @@
 # Per-user state and local credentials
 报轴设置.json*
 实战记录.json*
+/语音包/
 .env
 .env.*
 !.env.example
@@ -32,6 +33,7 @@
 *.mov
 *.webm
 /视频中对应的轴.docx
+/本地资料/
 
 # Development tools and caches
 .venv/

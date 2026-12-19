@@ -20,6 +20,7 @@ internal static class InputFormat {
 public class Cue {
     public int At;
     public string I="",II="",III="",Note="",Keys="";
+    public string Voice="";
     public string Combo {get{return string.Join(" → ",new[]{I,II,III}.Where(n=>!string.IsNullOrWhiteSpace(n)));}}
     public static string Stamp(int t){return t<0?"--:--":string.Format("{0:00}:{1:00}",t/60,t%60);}
     public static int Parse(string s){
@@ -49,8 +50,9 @@ public class Plan {
                 if(c.At<0||c.At>180)throw new FormatException("超出 3 分钟范围。");
                 if(prev==c.At)throw new FormatException(Cue.Stamp(prev)+" 在同一栏重复，请合并提示。");
                 prev=c.At;
+                c.Note=c.Note??"";c.Voice=(c.Voice??"").Trim();
                 if(group==Burst){
-                    c.I=c.I??"";c.II=c.II??"";c.III=c.III??"";c.Note=c.Note??"";
+                    c.I=c.I??"";c.II=c.II??"";c.III=c.III??"";
                     c.Keys=BurstMacro.Normalize(c.Keys);
                 }
                 if(group==Boss && string.IsNullOrWhiteSpace(c.Note))
@@ -111,17 +113,27 @@ public class Settings {
     public bool Locked=false,StrictTiming;
     public string SkillKeys="QWE";
     public int RapidButton=0,RapidHold=225,RapidGap=25;
+    public bool VoiceOn;
+    public string VoicePack="";
+    public int VoiceLead=2,VoiceRate=0,VoiceVolume=100;
     public void CheckRapid(){
         if(RapidButton<0||RapidButton>=RapidClick.Names.Length)RapidButton=0;
         RapidHold=Math.Max(1,Math.Min(5000,RapidHold));
         RapidGap=Math.Max(1,Math.Min(5000,RapidGap));
+    }
+    public void CheckVoice(){
+        VoiceLead=Math.Max(0,Math.Min(10,VoiceLead));
+        VoiceRate=Math.Max(-10,Math.Min(10,VoiceRate));
+        VoiceVolume=Math.Max(0,Math.Min(100,VoiceVolume));
+        VoicePack=(VoicePack??"").Trim();
+        if(VoicePack.Length>260)VoicePack=VoicePack.Substring(0,260);
     }
     public double AnchorX=0,AnchorY=0,DigitWidth=0;
     static readonly string FileName=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"报轴设置.json");
     public static Settings Load(){
         if(File.Exists(FileName)){
             var s=new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FileName));
-            s.CheckRapid();
+            s.CheckRapid();s.CheckVoice();
             foreach(var p in s.Plans)p.Check();
             if(s.Plans.Count>0 && s.Current>=0 && s.Current<s.Plans.Count)return s;
             throw new FormatException("找不到有效的方案。");

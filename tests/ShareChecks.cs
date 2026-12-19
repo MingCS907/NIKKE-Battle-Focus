@@ -14,11 +14,11 @@ static class ShareChecks {
     // Compare content with a fixed order rather than JSON field enumeration.
     static string Snapshot(Plan p){
         return new JavaScriptSerializer().Serialize(new object[]{p.Name,p.Preset,p.Lineup,
-            p.Burst.Concat(p.Boss).Select(c=>new object[]{c.At,c.I,c.II,c.III,c.Keys,c.Note}),p.Burst.Count});
+            p.Burst.Concat(p.Boss).Select(c=>new object[]{c.At,c.I,c.II,c.III,c.Keys,c.Note,c.Voice}),p.Burst.Count});
     }
     public static void Run(){
         var json=new JavaScriptSerializer();
-        var all=new[]{Plan.Sample(),PlanFile.Read("喷子队自动爆裂示例.json"),
+        var all=new[]{Plan.Sample(),PlanFile.Read("视频轴表/喷子队自动爆裂示例.json"),
             PlanFile.Read("视频轴表/女王个突水莲刀99e展示.json"),new Rotation{Source="丽塔",First=177,Wait=12}.MakePlan(new[]{177,161,142})};
         var boss=new Plan{Name="A-B-C 🎮"};
         boss.Boss.Add(new Cue{At=0,Note=new string('长',310)+"\n中文 🚀"});
@@ -37,7 +37,7 @@ static class ShareChecks {
         var irregular=new Plan{Name="水晶洞穴-水莲刀",Preset=new Rotation()};
         for(int i=0;i<=180;i++){
             irregular.Burst.Add(new Cue{At=180-i,I="角色"+(i%5),II="II",III="3",Keys=i==15?"QWE":"",Note=i%4==2?"延迟":" "});
-            irregular.Boss.Add(new Cue{At=i,Note="行动"+i+"  "+new string((char)(0x4e00+i),80)});
+            irregular.Boss.Add(new Cue{At=i,Note="行动"+i+"  "+new string((char)(0x4e00+i),80),Voice=i%5==0?"播报"+i:""});
         }
         string coded=ShareCode.Encode(irregular);
         Check(Snapshot(irregular)==Snapshot(ShareCode.Decode(coded)),"Worst case lane lengths");
@@ -52,7 +52,7 @@ static class ShareChecks {
             for(int at=180;at>=0;at-=random.Next(1,36)){
                 custom.Burst.Add(new Cue{At=at,I=names[random.Next(names.Length)],II="安克",III="角色3",
                     Keys=at%3==0?"qqw":"R２A",Note=names[random.Next(names.Length)]});
-                if(at%2==0)custom.Boss.Add(new Cue{At=at,Note="提示"+at+" "+names[random.Next(names.Length)]});
+                if(at%2==0)custom.Boss.Add(new Cue{At=at,Note="提示"+at+" "+names[random.Next(names.Length)],Voice=random.Next(4)==0?"播"+at:""});
             }
             string value=ShareCode.Encode(custom);
             Check(Snapshot(custom)==Snapshot(ShareCode.Decode(value)),"Custom timing "+n);

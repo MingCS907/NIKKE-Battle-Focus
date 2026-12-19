@@ -177,7 +177,7 @@ public partial class MainWindow {
         var keyStyle=bursts.Columns[4].DefaultCellStyle;
         keyStyle.ForeColor=Teal;keyStyle.Font=Face(15,true);
         keyStyle.BackColor=Color.FromArgb(227,247,243);
-        actions=Grid(619,397,new[]{"剩余","应对提示"},new[]{76,302},Gold);
+        actions=Grid(619,397,new[]{"剩余","应对提示","播报"},new[]{60,190,128},Gold);
         bursts.CellValueChanged+=(o,e)=>{
             if(editing||plan==null||plan.Lineup==null||e.RowIndex<0||e.ColumnIndex<1||e.ColumnIndex>3)return;
             var cells=bursts.Rows[e.RowIndex].Cells;
@@ -190,7 +190,7 @@ public partial class MainWindow {
         BindInputFormat(actions,0,-1);
         RowButtons(bursts,599);RowButtons(actions,1016);
         state=Caption(editor,"",20,539,560,35,Muted,13);
-        Caption(editor,"按键按Ⅰ → Ⅱ → Ⅲ填写，如 QQW。仅提示时可留空。",619,539,400,35,Muted,13);
+        Caption(editor,"按键按Ⅰ → Ⅱ → Ⅲ填写，如 QQW，仅提示可留空。\nBOSS 行动「播报」留空时自动简化，填写则原样朗读。",619,533,400,40,Muted,13);
         var foot=Put(this,new Panel{BackColor=Color.FromArgb(242,246,250)},0,648,1036,66);
         demo=Btn(foot,"开始演练",20,16,105,()=>{
             if(mode==Mode.Practice)ChangeMode(Mode.Preview);
