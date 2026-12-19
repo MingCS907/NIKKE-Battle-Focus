@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 public partial class MainWindow {
@@ -30,9 +31,9 @@ public partial class MainWindow {
             Text="界面设置";BackColor=Color.White;Font=Face(14);ForeColor=Navy;
             ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.FixedDialog;
             MinimizeBox=false;MaximizeBox=false;AutoScaleMode=AutoScaleMode.None;
-            StartPosition=FormStartPosition.Manual;ClientSize=new Size(476,642);AutoScroll=true;
+            StartPosition=FormStartPosition.Manual;ClientSize=new Size(476,867);AutoScroll=true;
             var area=Screen.FromControl(main).WorkingArea;
-            ClientSize=new Size(476,Math.Min(642,area.Height-56));
+            ClientSize=new Size(476,Math.Min(867,area.Height-56));
             Location=new Point(Math.Max(area.Left,Math.Min(main.Right-Width-22,area.Right-Width)),
                 Math.Max(area.Top,Math.Min(main.Top+(main.Height-Height)/2,area.Bottom-Height)));
             var head=Put(this,new Panel{BackColor=Navy},0,0,476,60);
@@ -82,9 +83,45 @@ public partial class MainWindow {
             Caption(this,main.mode==Mode.Game?"停止同步后可调整识别区域。":
                 "识别不准时，框选游戏右上角的倒计时数字。",22,402,438,30,Muted,13);
             Put(this,new Panel{BackColor=Light},22,437,432,1);
-            Caption(this,"速点宏",22,447,108,31,Teal,17,true);
-            Caption(this,"按住触发键连续左击，松开停止",137,448,314,30,Muted,13);
-            var rapidPanel=Put(this,new Panel(),22,482,432,93);
+            Caption(this,"语音播报",22,447,108,31,Teal,17,true);
+            var engine=Caption(this,"语音："+main.VoiceEngineName,137,448,314,30,Muted,12,true);
+            engine.TextAlign=ContentAlignment.MiddleRight;
+            var packs=VoicePackLibrary.Scan();
+            if(cfg.VoicePack.Length>0&&!packs.Any(p=>string.Equals(p.Id,cfg.VoicePack,StringComparison.OrdinalIgnoreCase)))
+                cfg.VoicePack="";
+            var voicePanel=Put(this,new Panel(),22,482,432,172);
+            var voiceOn=Check(voicePanel,"启用语音播报",0,0,148,cfg.VoiceOn);
+            Caption(voicePanel,"提前",154,0,40,28,Navy);
+            var voiceLead=Put(voicePanel,new NumericUpDown{Minimum=0,Maximum=10,
+                Value=Math.Max(0,Math.Min(10,cfg.VoiceLead)),Font=Face(15)},194,2,60,28);
+            Caption(voicePanel,"秒",260,0,26,28,Navy);
+            Btn(voicePanel,"试听",314,0,112,()=>main.VoicePreview(),false,32);
+            Caption(voicePanel,"语音包",0,38,48,28,Muted,13);
+            var packPick=Put(voicePanel,new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Font=Face(13)},52,38,378,30);
+            packPick.Items.Add("系统语音（默认）");
+            var counts=packs.GroupBy(p=>p.Name,StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g=>g.Key,g=>g.Count(),StringComparer.OrdinalIgnoreCase);
+            foreach(var pack in packs)
+                packPick.Items.Add(counts[pack.Name]>1?pack.Name+"  ["+pack.Id+"]":pack.Name);
+            packPick.SelectedIndex=0;
+            for(int i=0;i<packs.Count;i++)
+                if(string.Equals(packs[i].Id,cfg.VoicePack,StringComparison.OrdinalIgnoreCase)){packPick.SelectedIndex=i+1;break;}
+            packPick.SelectedIndexChanged+=(o,e)=>{
+                cfg.VoicePack=packPick.SelectedIndex<=0?"":packs[packPick.SelectedIndex-1].Id;
+                main.VoicePackChanged();
+            };
+            Caption(voicePanel,"语速",0,76,42,30,Muted,13);
+            var voiceRate=Track(voicePanel,46,78,232,-10,10,cfg.VoiceRate);
+            var rateText=Caption(voicePanel,voiceRate.Value.ToString(),284,76,42,30,Teal,15,true);
+            Caption(voicePanel,"-10 慢   +10 快",330,76,102,30,Muted,12);
+            Caption(voicePanel,"语音包按「播报」文本匹配 WAV，未收录时回退系统语音。\n「播报」留空自动精简为「准备+核心词」，填写则原样朗读。\n语速仅对系统语音生效；演练与实战同步时生效。",0,112,432,56,Muted,12);
+            voiceOn.CheckedChanged+=(o,e)=>{cfg.VoiceOn=voiceOn.Checked;main.VoiceSettingChanged();};
+            voiceLead.ValueChanged+=(o,e)=>{cfg.VoiceLead=(int)voiceLead.Value;};
+            voiceRate.ValueChanged+=(o,e)=>{cfg.VoiceRate=voiceRate.Value;rateText.Text=voiceRate.Value.ToString();};
+            Put(this,new Panel{BackColor=Light},22,662,432,1);
+            Caption(this,"速点宏",22,672,108,31,Teal,17,true);
+            Caption(this,"按住触发键连续左击，松开停止",137,673,314,30,Muted,13);
+            var rapidPanel=Put(this,new Panel(),22,707,432,93);
             Caption(rapidPanel,"触发键",0,0,108,25,Muted,13);
             Caption(rapidPanel,"按压时间（毫秒）",158,0,137,25,Muted,13);
             Caption(rapidPanel,"间隔（毫秒）",307,0,125,25,Muted,13);
@@ -98,7 +135,7 @@ public partial class MainWindow {
             };
             trigger.SelectedIndexChanged+=refresh;hold.ValueChanged+=refresh;gap.ValueChanged+=refresh;
             Caption(rapidPanel,"在主界面勾选「速点宏」后生效。可独立于自动爆裂使用。",0,60,431,28,Muted,13);
-            var foot=Put(this,new Panel{BackColor=Color.FromArgb(242,246,250)},0,585,476,57);
+            var foot=Put(this,new Panel{BackColor=Color.FromArgb(242,246,250)},0,810,476,57);
             Caption(foot,"F8  停止速点宏和自动爆裂",22,12,285,32,Muted,13);
             CancelButton=Btn(foot,"完成",345,12,109,Close,true,33);
         }

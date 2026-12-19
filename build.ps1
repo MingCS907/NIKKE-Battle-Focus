@@ -2,9 +2,11 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$speech = Get-ChildItem (Join-Path $env:windir 'Microsoft.NET\assembly\GAC_MSIL\System.Speech') -Filter 'System.Speech.dll' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+if (!$speech) {throw 'System.Speech.dll not found'}
 $options = @('/nologo','/optimize+','/platform:x64','/codepage:65001',
     '/resource:src\cutins.bin,cutins','/resource:src\slots.bin,slots','/resource:src\digits.bin,digits','/resource:src\sample.txt,sample',
-    '/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.Xml.Linq.dll')
+    '/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.Xml.Linq.dll',('/r:' + $speech.FullName))
 if (Test-Path video-runtime) { Copy-Item -LiteralPath src\decode.py -Destination video-runtime\decode.py }
 if ($BurstTest) {
     if (!(Test-Path '.work\*.frames')) {throw 'Run tests\burst_frames.py first'}

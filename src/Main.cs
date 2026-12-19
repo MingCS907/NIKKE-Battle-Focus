@@ -67,7 +67,7 @@ public partial class MainWindow : Form {
             if(!Commit()){e.Cancel=true;return;}
             FinishFight("关闭软件");
             if(registered)Native.UnregisterHotKey(Handle,1);
-            pulse.Stop();hud.Close();
+            pulse.Stop();hud.Close();CloseVoice();
         };
     }
     protected override void WndProc(ref Message m){
@@ -88,9 +88,9 @@ public partial class MainWindow : Form {
             bursts.Rows[i].Tag=c.Note;
             bursts.Rows[i].Cells[0].ToolTipText=c.Note;
         }
-        foreach(var c in plan.Boss)actions.Rows.Add(Cue.Stamp(c.At),c.Note);
+        foreach(var c in plan.Boss)actions.Rows.Add(Cue.Stamp(c.At),c.Note,c.Voice??"");
         bursts.ClearSelection();actions.ClearSelection();
-        hud.Plan=plan;dirty=false;editing=false;
+        hud.Plan=plan;dirty=false;editing=false;voiceTracker.Reset();
         state.Text="已载入  "+plan.Burst.Count+" 轮爆裂  /  "+plan.Boss.Count+" 条行动";
         RefreshTime(180-slider.Value,"演练预览",false);
     }
@@ -113,7 +113,7 @@ public partial class MainWindow : Form {
                 try{c0.Keys=BurstMacro.Normalize(values[4]);}
                 catch(FormatException e){throw new FormatException(Cue.Stamp(c0.At)+" 的按键格式有误。"+e.Message);}
                 p.Burst.Add(c0);
-            }else{c0.Note=values[1];p.Boss.Add(c0);}
+            }else{c0.Note=values[1];c0.Voice=values[2];p.Boss.Add(c0);}
         }
         p.Check();return p;
     }
@@ -148,6 +148,7 @@ public partial class MainWindow : Form {
         cfg.Plans.RemoveAt(cfg.Current);cfg.Current=0;Reload();Commit();
     }
     void ChangeMode(Mode next){
+        SilenceVoice();
         if(next==Mode.Practice||mode==Mode.Game)StopBoth();
         if(mode==Mode.Game)FinishFight("停止同步");
         timing.Enabled=next==Mode.Preview;
@@ -207,7 +208,7 @@ public partial class MainWindow : Form {
         hud.Status=msg;hud.Remaining=t;hud.ActiveTime=active;
         time.Text=Cue.Stamp(t);sync.Text=mode==Mode.Preview?"":msg;
         if(redraw||mode==Mode.Preview)hud.Invalidate();
-
+        VoiceTick(t,active);
     }
     void CalibrateGame(){
         StopBoth();

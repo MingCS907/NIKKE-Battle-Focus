@@ -143,7 +143,26 @@ internal static class ShareCode {
             }
         }
     }
-    static byte[] Pack(Plan p,bool compact){
+    static void WriteVoices(BinaryWriter w,List<Cue> rows,List<string> table){
+        var values=rows.Select(x=>x.Voice??"").ToArray();
+        int n=Period(values);
+        w.Write((byte)n);
+        for(int i=0;i<n;i++)WriteText(w,values[i],table);
+    }
+    static void ReadVoices(BinaryReader r,List<Cue> rows,ref int budget,List<string> table){
+        int n=r.ReadByte();
+        if(n==0)return;
+        if(n<0||n>rows.Count)throw Invalid();
+        var pattern=new string[n];
+        for(int j=0;j<n;j++)pattern[j]=ReadText(r,table);
+        for(int j=0;j<rows.Count;j++){
+            string text=pattern[j%n];
+            budget-=text.Length;
+            if(budget<0||text.IndexOf('\0')>=0)throw Invalid();
+            rows[j].Voice=text;
+        }
+    }
+    static byte[] Pack(Plan p,bool compact,bool voices){
         var table=compact?Tokens():null;
         using(var data=new MemoryStream())
         using(var w=new BinaryWriter(data)){
@@ -152,6 +171,7 @@ internal static class ShareCode {
                 WriteText(w,p.Preset.Source,table);w.Write((byte)p.Preset.First);w.Write((ushort)p.Preset.Wait);
             }
             WriteLane(w,p.Burst,true,table);WriteLane(w,p.Boss,false,table);
+            if(voices)WriteVoices(w,p.Boss,table);
             return data.ToArray();
         }
     }
@@ -163,19 +183,20 @@ internal static class ShareCode {
         string name=p.Name.Trim();
         if(name.Length>1024||name.Any(char.IsControl))throw new FormatException("请缩短方案名称，并去掉换行符。");
         long size=p.Burst.Sum(c=>(long)c.I.Length+c.II.Length+c.III.Length+c.Note.Length+c.Keys.Length)
-            +p.Boss.Sum(c=>(long)c.Note.Length);
+            +p.Boss.Sum(c=>(long)c.Note.Length+(c.Voice??"").Length);
         if(size>MaxBytes)throw new FormatException("轴表太长，请改用 JSON 文件。");
-        var v1=EncodePayload(p,false);
-        var v2=EncodePayload(p,true);
+        bool voices=p.Boss.Any(c=>!string.IsNullOrWhiteSpace(c.Voice));
+        var v1=EncodePayload(p,false,voices);
+        var v2=EncodePayload(p,true,voices);
         bool compact=v2!=null&&(v1==null||v2.Length<v1.Length);
         var bytes=compact?v2:v1;
         if(bytes==null)throw new FormatException("轴表太长，请改用 JSON 文件。");
         return name+(compact?"-N2":"-N1")+Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','.').Replace('/','_');
     }
-    static byte[] EncodePayload(Plan p,bool compact){
-        var body=Pack(p,compact);
+    static byte[] EncodePayload(Plan p,bool compact,bool voices){
+        var body=Pack(p,compact,voices);
         if(body.Length>MaxBytes)return null;
-        int flags=(p.Preset==null?0:1)|(compact?4:0);
+        int flags=(p.Preset==null?0:1)|(compact?4:0)|(voices?8:0);
         using(var buffer=new MemoryStream()){
             using(var zip=new DeflateStream(buffer,CompressionMode.Compress,true))zip.Write(body,0,body.Length);
             if(buffer.Length<body.Length){body=buffer.ToArray();flags|=2;}
@@ -202,7 +223,7 @@ internal static class ShareCode {
         try{data=Convert.FromBase64String(s.PadRight((s.Length+3)/4*4,'='));}
         catch(FormatException){throw Invalid();}
         int end=data.Length-4;
-        if(data[0]>7||((data[0]&4)!=0)!=compact||end>MaxBytes+1||Convert.ToBase64String(data).TrimEnd('=')!=s)throw Invalid();
+        if(data[0]>15||((data[0]&4)!=0)!=compact||end>MaxBytes+1||Convert.ToBase64String(data).TrimEnd('=')!=s)throw Invalid();
         var hash=Digest(data,end);
         for(int i=0;i<4;i++)if(data[end+i]!=hash[i])throw Invalid();
         try{
@@ -227,6 +248,7 @@ internal static class ShareCode {
                     }
                     int budget=MaxBytes;
                     ReadLane(r,p.Burst,true,ref budget,table);ReadLane(r,p.Boss,false,ref budget,table);
+                    if((data[0]&8)!=0)ReadVoices(r,p.Boss,ref budget,table);
                     if(raw.Position!=raw.Length)throw Invalid();
                     p.Check();return p;
                 }

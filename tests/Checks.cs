@@ -350,11 +350,141 @@ class Checks {
         Assert(log.Adjusted().Burst[4].At==p.Burst[4].At,"never reorder an unresolved pair");
         Console.WriteLine("PASS retry guard, review, history, independent plan and timing conflicts.");
     }
+    static void TestVoice(){
+        Assert(SpeechText.For(new Cue{Note="瞄准第一波小怪"})=="准备小怪","voice aim simplification");
+        Assert(SpeechText.For(new Cue{Note="瞄准boss第二波小怪"})=="准备小怪","voice boss and wave removed");
+        Assert(SpeechText.For(new Cue{Note="躲避boss 6连机枪"})=="准备六连机枪","voice machine gun");
+        Assert(SpeechText.For(new Cue{Note="躲避BOSS两次高伤点名"})=="准备二连点名","voice aimed strikes");
+        Assert(SpeechText.For(new Cue{Note="击破boss属性圈"})=="准备破圈","voice break ring");
+        Assert(SpeechText.For(new Cue{Note="进入幻境"})=="准备幻境","voice enter realm");
+        Assert(SpeechText.For(new Cue{Note="注意连续判定圈"})=="准备判定圈","voice drop filler words");
+        Assert(SpeechText.For(new Cue{Note="躲避boss６连机枪"})=="准备六连机枪","voice fullwidth digit");
+        Assert(SpeechText.For(new Cue{Note="准备小怪"})=="准备小怪","voice already short");
+        Assert(SpeechText.For(new Cue{Note="瞄准第一波小怪",Voice=" 小怪 "})=="小怪","voice custom text");
+        Assert(SpeechText.For(new Cue{Note="BOSS"})=="BOSS","voice fallback");
+        Assert(SpeechText.For(new Cue{Note=" "})==""&&SpeechText.For(null)=="","voice empty");
+        var p=new Plan{Name="voice"};
+        var a=new Cue{At=168,Note="瞄准第一波小怪"};var b=new Cue{At=164,Note="躲避boss 6连机枪"};var c=new Cue{At=162,Note="击破boss属性圈"};
+        p.Boss.Add(a);p.Boss.Add(b);p.Boss.Add(c);p.Check();
+        var tracker=new VoiceTracker();
+        Assert(tracker.Poll(p,171,false,2)==null,"voice inactive");
+        Assert(tracker.Poll(p,171,true,2)==null,"voice before lead");
+        Assert(tracker.Poll(p,170,true,2)==a,"voice announces at lead");
+        Assert(tracker.Poll(p,169,true,2)==null&&tracker.Poll(p,168,true,2)==null,"voice announces once");
+        Assert(tracker.Poll(p,167,true,2)==null&&tracker.Poll(p,166,true,2)==b,"voice next cue");
+        Assert(tracker.Poll(p,163,true,2)==c,"voice short gap");
+        Assert(tracker.Poll(p,150,true,2)==null&&tracker.Poll(p,170,true,2)==a,"voice replays after rewind");
+        var exact=new VoiceTracker();
+        Assert(exact.Poll(p,171,true,0)==null&&exact.Poll(p,168,true,0)==a,"voice zero lead");
+        var other=new Plan{Name="voice two"};other.Boss.Add(new Cue{At=50,Note="第二波"});other.Check();
+        Assert(tracker.Poll(other,52,true,2)!=null&&tracker.Poll(other,52,true,2)==null,"voice plan change resets");
+        var cfg=new Settings();
+        Assert(!cfg.VoiceOn&&cfg.VoiceLead==2&&cfg.VoiceRate==0&&cfg.VoiceVolume==100&&cfg.VoicePack=="","voice defaults");
+        cfg.VoiceLead=99;cfg.VoiceRate=-99;cfg.VoiceVolume=999;
+        cfg.VoicePack="  "+new string('x',300)+"  ";cfg.CheckVoice();
+        Assert(cfg.VoiceLead==10&&cfg.VoiceRate==-10&&cfg.VoiceVolume==100&&cfg.VoicePack.Length==260,"voice settings clamp");
+        Console.WriteLine("PASS voice text simplification, lead window, dedup and rewind.");
+    }
+    static void ZipText(System.IO.Compression.ZipArchive zip,string name,string text){
+        using(var stream=zip.CreateEntry(name).Open())
+        using(var writer=new StreamWriter(stream,new System.Text.UTF8Encoding(false)))writer.Write(text);
+    }
+    static void ZipBytes(System.IO.Compression.ZipArchive zip,string name,byte[] bytes){
+        using(var stream=zip.CreateEntry(name).Open())stream.Write(bytes,0,bytes.Length);
+    }
+    static void TestVoicePacks(){
+        Assert(VoicePack.Key("　准备 小怪 ")=="准备小怪"&&VoicePack.Key("ＢＯＳＳ 技能")=="BOSS技能","voice pack key normalization");
+        Assert(VoicePack.Safe("语音/准备.wav")&&!VoicePack.Safe("../x.wav")&&!VoicePack.Safe("a/../b.wav")&&
+            !VoicePack.Safe("C:\\x.wav")&&!VoicePack.Safe("/x.wav")&&!VoicePack.Safe(".")&&!VoicePack.Safe(""),"voice pack path safety");
+        var root=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"vpack-test");
+        if(Directory.Exists(root))Directory.Delete(root,true);
+        try{
+            var dir=Path.Combine(root,"分类","目录包");
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir,"pack.json"),
+                "{\"name\":\"目录语音\",\"author\":\"测试\",\"entries\":{" +
+                "\"准备小怪\":\"语音/准备小怪.wav\"," +
+                "\"躲避 Boss　技能\":\"躲避.wav\"," +
+                "\"准备 小怪\":\"躲避.wav\"," +
+                "\"越界\":\"../escape.wav\"," +
+                "\"缺失\":\"missing.wav\"," +
+                "\"非WAV\":\"sound.mp3\"," +
+                "\"空文件\":\"empty.wav\"," +
+                "\"\":\"躲避.wav\"}}",new System.Text.UTF8Encoding(false));
+            Directory.CreateDirectory(Path.Combine(dir,"语音"));
+            File.WriteAllBytes(Path.Combine(dir,"语音","准备小怪.wav"),new byte[]{1,2,3,4});
+            File.WriteAllBytes(Path.Combine(dir,"躲避.wav"),new byte[]{5,6});
+            File.WriteAllBytes(Path.Combine(dir,"sound.mp3"),new byte[]{7});
+            File.WriteAllBytes(Path.Combine(dir,"empty.wav"),new byte[0]);
+            File.WriteAllBytes(Path.Combine(root,"escape.wav"),new byte[]{9});
+            var zipPath=Path.Combine(root,"分类","压缩包.zip");
+            using(var fs=File.Create(zipPath))
+            using(var zip=new System.IO.Compression.ZipArchive(fs,System.IO.Compression.ZipArchiveMode.Create)){
+                ZipText(zip,"pack.json","{\"name\":\"压缩语音\",\"author\":\"zip\",\"entries\":{\"准备 小怪\":\"audio/prepare.wav\",\"缺失\":\"nope.wav\",\"越界\":\"../x.wav\",\"非WAV\":\"a.mp3\"}}");
+                ZipBytes(zip,"audio/prepare.wav",new byte[]{11,12,13});
+                ZipBytes(zip,"a.mp3",new byte[]{14});
+            }
+            var unnamed=Path.Combine(root,"无名.zip");
+            using(var fs=File.Create(unnamed))
+            using(var zip=new System.IO.Compression.ZipArchive(fs,System.IO.Compression.ZipArchiveMode.Create)){
+                ZipText(zip,"PACK.JSON","{\"entries\":{\"准备小怪\":\"a.wav\"}}");
+                ZipBytes(zip,"a.wav",new byte[]{21});
+            }
+            var noName=Path.Combine(root,"无标题");
+            Directory.CreateDirectory(noName);
+            File.WriteAllText(Path.Combine(noName,"pack.json"),"{\"entries\":{\"准备小怪\":\"a.wav\"}}",new System.Text.UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(noName,"a.wav"),new byte[]{22});
+            Directory.CreateDirectory(Path.Combine(root,"坏JSON"));
+            File.WriteAllText(Path.Combine(root,"坏JSON","pack.json"),"{not json");
+            var emptyPack=Path.Combine(root,"无有效条目");
+            Directory.CreateDirectory(emptyPack);
+            File.WriteAllText(Path.Combine(emptyPack,"pack.json"),"{\"entries\":{\"x\":\"missing.wav\"}}");
+            Directory.CreateDirectory(Path.Combine(root,"无清单"));
+            File.WriteAllText(Path.Combine(root,"pack.json"),"{\"name\":\"根清单\",\"entries\":{\"x\":\"a.wav\"}}");
+            File.WriteAllBytes(Path.Combine(root,"a.wav"),new byte[]{1});
+            var packs=VoicePackLibrary.Scan(root);
+            Assert(packs.Count==4,"scan voice packs");
+            var folder=packs.Single(x=>x.Id==Path.Combine("分类","目录包"));
+            Assert(folder.Name=="目录语音"&&folder.Author=="测试"&&folder.Contains("准备小怪")&&
+                folder.Contains(" 准备  小怪 ")&&folder.Contains("准备　小怪"),"directory pack scan");
+            Assert(folder.Contains("躲避boss技能")&&!folder.Contains("越界")&&!folder.Contains("缺失")&&
+                !folder.Contains("非WAV")&&!folder.Contains("空文件")&&!folder.Contains(""),"directory pack entry validation");
+            Assert(folder.AudioFor("准备 小怪").SequenceEqual(new byte[]{1,2,3,4}),"directory pack audio and duplicate key");
+            Assert(folder.AudioFor("躲避boss技能").SequenceEqual(new byte[]{5,6}),"directory pack case and width");
+            Assert(folder.AudioFor("越界")==null&&folder.AudioFor("不存在")==null&&folder.AudioFor("")==null,"directory pack missing audio");
+            var zipped=packs.Single(x=>x.Id==Path.Combine("分类","压缩包.zip"));
+            Assert(zipped.Name=="压缩语音"&&zipped.Author=="zip"&&zipped.Contains("准备小怪")&&
+                !zipped.Contains("越界")&&!zipped.Contains("非WAV")&&!zipped.Contains("缺失"),"zip pack scan");
+            Assert(zipped.AudioFor(" 准备 小怪 ").SequenceEqual(new byte[]{11,12,13}),"zip pack audio");
+            var unnamedPack=packs.Single(x=>x.Id=="无名.zip");
+            Assert(unnamedPack.Name=="无名"&&unnamedPack.AudioFor("准备小怪").SequenceEqual(new byte[]{21}),"zip fallback name");
+            var plain=packs.Single(x=>x.Id=="无标题");
+            Assert(plain.Name=="无标题"&&plain.AudioFor("准备小怪").SequenceEqual(new byte[]{22}),"folder fallback name");
+            Assert(VoicePackLibrary.Scan(Path.Combine(root,"missing")).Count==0,"missing voice pack root");
+            var findDir=VoicePackLibrary.Find(root,Path.Combine("分类","目录包"));
+            var findZip=VoicePackLibrary.Find(root,Path.Combine("分类","压缩包.zip"));
+            Assert(findDir!=null&&findDir.Name=="目录语音"&&findZip!=null&&findZip.Name=="压缩语音","find voice packs by id");
+            Assert(VoicePackLibrary.Find(root,"无标题")!=null,"find root-level voice pack");
+            Assert(VoicePackLibrary.Find(root,"..\\x")==null&&VoicePackLibrary.Find(root,"分类\\目录包\\..\\目录包")==null&&
+                VoicePackLibrary.Find(root,Path.Combine(root,"分类","目录包"))==null&&
+                VoicePackLibrary.Find(root,"无清单")==null&&VoicePackLibrary.Find(root,"不存在")==null&&
+                VoicePackLibrary.Find(Path.Combine(root,"missing"),"x")==null,"find rejects bad voice pack ids");
+        }finally{
+            try{if(Directory.Exists(root))Directory.Delete(root,true);}catch(Exception){}
+        }
+        Console.WriteLine("PASS voice pack scan, key matching, zip, validation and path safety.");
+    }
     static void TestMainEditor(){
         var cfg=new Settings();
         var p=PlanFile.Read("喷子队自动爆裂示例.json");
         p.Lineup=new Team{Names=new[]{"托比","格拉维","水桃","德雷克","票索"},Stages=new[]{1,2,4,4,1}};
         cfg.Plans.Add(p);
+        var uiPack=Path.Combine(VoicePackLibrary.Root,"测试包");
+        try{
+        Directory.CreateDirectory(uiPack);
+        File.WriteAllText(Path.Combine(uiPack,"pack.json"),
+            "{\"name\":\"UI测试包\",\"entries\":{\"准备小怪\":\"a.wav\"}}",new System.Text.UTF8Encoding(false));
+        File.WriteAllBytes(Path.Combine(uiPack,"a.wav"),new byte[]{1,2});
         using(var w=new MainWindow(cfg)){
             var items=w.Controls.OfType<Panel>().SelectMany(c=>c.Controls.Cast<Control>()).ToList();
             var check=items.OfType<CheckBox>().Single(c=>c.Text=="自动爆裂");
@@ -375,14 +505,33 @@ class Checks {
             using(var settings=new MainWindow.InterfaceSettings(w)){
                 Preview(settings,"interface");
                 Assert(settings.Text=="界面设置"&&settings.Controls.OfType<TrackBar>().Count()==2,"display sliders");
-                var fields=settings.Controls.OfType<Panel>().SelectMany(x=>x.Controls.Cast<Control>()).ToList();
-                var durations=fields.OfType<NumericUpDown>().OrderBy(x=>x.Left).ToArray();
-                fields.OfType<ComboBox>().Single().SelectedIndex=1;
+                var panels=settings.Controls.OfType<Panel>().ToList();
+                var rapidPanel=panels.Single(x=>x.Controls.OfType<ComboBox>().Any(c=>c.Items.Contains(RapidClick.Names[0])));
+                var durations=rapidPanel.Controls.OfType<NumericUpDown>().OrderBy(x=>x.Left).ToArray();
+                rapidPanel.Controls.OfType<ComboBox>().Single().SelectedIndex=1;
                 durations[0].Value=230;durations[1].Value=30;
                 Assert(cfg.RapidButton==1&&cfg.RapidHold==230&&cfg.RapidGap==30&&!rapid.Checked,"settings do not start rapid clicks");
                 settings.Controls.OfType<NumericUpDown>().Single().Value=6;
                 settings.Controls.OfType<CheckBox>().Single().Checked=true;
                 Assert(cfg.Lead==6&&cfg.Locked,"display settings apply immediately");
+                var voicePanel=panels.Single(x=>x.Controls.OfType<CheckBox>().Any(c=>c.Text=="启用语音播报"));
+                var voiceOn=voicePanel.Controls.OfType<CheckBox>().Single();
+                var voiceLead=voicePanel.Controls.OfType<NumericUpDown>().Single();
+                var voiceRate=voicePanel.Controls.OfType<TrackBar>().Single();
+                var packPick=voicePanel.Controls.OfType<ComboBox>().Single();
+                Assert(packPick.Items.Count>=2&&packPick.Items[0].ToString()=="系统语音（默认）","default system voice option");
+                int packIndex=-1;
+                for(int i=1;i<packPick.Items.Count;i++)
+                    if(packPick.Items[i].ToString().Contains("UI测试包")){packIndex=i;break;}
+                Assert(packIndex>0,"voice pack listed in settings");
+                packPick.SelectedIndex=packIndex;
+                Assert(cfg.VoicePack=="测试包"&&VoicePackLibrary.Find(VoicePackLibrary.Root,cfg.VoicePack)!=null,"voice pack selection applies immediately");
+                packPick.SelectedIndex=0;
+                Assert(cfg.VoicePack=="","voice pack returns to system voice");
+                voiceLead.Value=4;voiceRate.Value=2;voiceOn.Checked=true;
+                Assert(cfg.VoiceOn&&cfg.VoiceLead==4&&cfg.VoiceRate==2,"voice settings apply immediately");
+                voiceOn.Checked=false;
+                Assert(!cfg.VoiceOn,"voice can be turned off");
             }
             if(w.Visible){
                 var mode=items.OfType<ComboBox>().Single(b=>b.AccessibleName=="爆裂策略");
@@ -393,14 +542,15 @@ class Checks {
                 var keys=EditCell(grid,4,"ｗQｅ");
                 Assert((string)keys.Value=="WQE"&&keys.ErrorText==""&&keys.Style.BackColor==Color.Empty,"normalize inline keys before save");
                 Assert((string)EditCell(grid,0,"２：５８").Value=="02:58","normalize burst time");
-                var boss=items.OfType<DataGridView>().Single(g=>g.Columns.Count==2);
-                boss.Rows.Add("02:10","演练");
+                var boss=items.OfType<DataGridView>().Single(g=>g.Columns.Count==3);
+                Assert(boss.Columns[2].HeaderText=="播报","boss voice column");
+                boss.Rows.Add("02:10","演练","准备小怪");
                 Assert(EditCell(boss,0,"2:60").Style.BackColor==Color.MistyRose,"mark invalid time");
                 var timeCell=EditCell(boss,0,"2 ： 7");
                 Assert((string)timeCell.Value=="02:07"&&timeCell.ErrorText==""&&timeCell.Style.BackColor==Color.Empty,"normalize boss time");
                 save.PerformClick();
                 var copy=Settings.Load().Plans[0];
-                Assert(copy.Burst[0].At==178&&copy.Boss[0].At==127,"normalized times persist");
+                Assert(copy.Burst[0].At==178&&copy.Boss[0].At==127&&copy.Boss[0].Voice=="准备小怪","normalized times and voice persist");
                 Assert(Settings.Load().RapidButton==1&&Settings.Load().RapidGap==30&&Settings.Load().RapidHold==230,"save rapid settings");
                 Assert(Settings.Load().Lead==6&&Settings.Load().Locked,"display preferences retained");
                 Assert(copy.Burst[0].Keys=="WQE"&&copy.Burst[0].Note==p.Burst[0].Note,"inline edit and preserve notes");
@@ -413,6 +563,13 @@ class Checks {
                 w.Close();
             }
         }
+        }finally{
+            try{if(Directory.Exists(uiPack))Directory.Delete(uiPack,true);}catch(Exception){}
+            try{
+                var packRoot=VoicePackLibrary.Root;
+                if(Directory.Exists(packRoot)&&Directory.GetFileSystemEntries(packRoot).Length==0)Directory.Delete(packRoot);
+            }catch(Exception){}
+        }
         Console.WriteLine("PASS inline keys, notes, opt-in and main editor.");
     }
     [STAThread] public static void Main(){
@@ -421,14 +578,27 @@ class Checks {
     static void Run(){
         Native.SetProcessDPIAware();Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        var plan=Plan.Sample();TestPresets(plan);TestMacro();
+        var plan=Plan.Sample();TestVoice();TestVoicePacks();TestPresets(plan);TestMacro();
         var migrated=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>(
             @"{""Voice"":true,""Alpha"":82,""Zoom"":105,""Plans"":[{""Name"":""旧方案"",""Burst"":[{""At"":177,""Keys"":""QQW""}]}]}");
         migrated.Plans[0].Check();
         Assert(migrated.Alpha==82&&migrated.Zoom==105&&migrated.Plans[0].Burst[0].Keys=="QQW","older settings");
+        Assert(!migrated.VoiceOn&&migrated.VoiceLead==2&&migrated.VoicePack=="","legacy voice field is not reused");
         Assert(plan.Burst.Count==11 && plan.Boss.Count==11 && plan.Burst[6].I==plan.Burst[6].III,"sample");
-        var path=Directory.GetFiles(".","*.docx").FirstOrDefault(f=>!Path.GetFileName(f).StartsWith("~"));
-        if(path!=null){
+        // Build only the Word XML part that Plan.Word consumes. Never scan the
+        // developer's directory for a personal document.
+        var path=".work/sample.docx";
+        using(var output=File.Create(path))
+        using(var zip=new System.IO.Compression.ZipArchive(output,System.IO.Compression.ZipArchiveMode.Create)){
+            System.Xml.Linq.XNamespace ns="http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            var body=new System.Xml.Linq.XElement(ns+"body");
+            foreach(var line in File.ReadAllLines("src/sample.txt"))
+                body.Add(new System.Xml.Linq.XElement(ns+"p",new System.Xml.Linq.XElement(ns+"r",
+                    new System.Xml.Linq.XElement(ns+"t",line))));
+            using(var xml=zip.CreateEntry("word/document.xml").Open())
+                new System.Xml.Linq.XElement(ns+"document",body).Save(xml);
+        }
+        {
             var doc=Plan.Word(path);
             Assert(doc.Burst.Select(c=>c.At+c.Combo+c.Note).SequenceEqual(plan.Burst.Select(c=>c.At+c.Combo+c.Note)),"word burst");
             Assert(doc.Boss.Select(c=>c.At+c.Note).SequenceEqual(plan.Boss.Select(c=>c.At+c.Note)),"word boss");
